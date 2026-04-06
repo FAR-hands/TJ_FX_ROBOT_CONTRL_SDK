@@ -151,6 +151,9 @@ protected:
 #ifdef __linux__
 	timer_t robot_timer;
 #endif
+#ifdef CMPL_MAC
+	dispatch_source_t robot_timer;
+#endif	
 	DCSS m_DCSS;
 
 	DCSS m_DCSS_Send;

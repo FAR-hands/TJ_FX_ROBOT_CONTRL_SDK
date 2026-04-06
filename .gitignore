@@ -14,3 +14,16 @@ DEMO_PYTHON/*.csv
 debug/
 my_folder/
 TargetIP.CFG
+# ignore the tmp result txt
+kinematicsSDK/test.txt
+kinematicsSDK/testkj.txt
+test.txt
+testkj.txt
+DEMO_PYTHON/test.txt
+DEMO_PYTHON/testkj.txt
+
+# Build artifacts
+lib/
+build/
+*.dylib
+*.egg-info/
