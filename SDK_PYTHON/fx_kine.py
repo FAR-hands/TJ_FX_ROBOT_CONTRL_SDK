@@ -11,8 +11,9 @@ current_path = os.path.dirname(current_file_path)
 
 logging.basicConfig(format='%(message)s')
 logger = logging.getLogger('debug_printer')
-logger.setLevel(logging.INFO)
-logger.setLevel(logging.DEBUG)
+# logger.setLevel(logging.INFO)
+# logger.setLevel(logging.DEBUG)
+logger.setLevel(100)
 
 class Marvin_Kine:
     def __init__(self):
@@ -20,8 +21,6 @@ class Marvin_Kine:
         logger.info(f'user platform: {sys.platform}')
         if sys.platform == 'win32':
             self.kine = ctypes.WinDLL(os.path.join(current_path, 'libKine.dll'))
-        elif sys.platform == 'darwin':
-            self.kine = ctypes.CDLL(os.path.join(current_path, 'libKine.dylib'))
         else:
             self.kine = ctypes.CDLL(os.path.join(current_path, 'libKine.so'))
 
@@ -29,23 +28,11 @@ class Marvin_Kine:
         self.jacobi = FX_Jacobi()
         self.jacobi_dot = FX_Jacobi()
 
-        self.robot_tag=0
+        self.robot_tag=None
         self._setup_function_prototypes()
 
     def _setup_function_prototypes(self):
         """设置所有C函数的参数类型和返回类型"""
-        # MOVL
-        self.kine.FX_Robot_PLN_MOVL.argtypes = [
-            ctypes.c_long,  # RobotSerial
-            ctypes.POINTER(ctypes.c_double),  # Start_XYZABC (6个double)
-            ctypes.POINTER(ctypes.c_double),  # End_XYZABC (6个double)
-            ctypes.POINTER(ctypes.c_double),  # Ref_Joints (7个double)
-            ctypes.c_double,  # Vel
-            ctypes.c_double,  # ACC
-            ctypes.c_char_p  # OutPutPath
-        ]
-        self.kine.FX_Robot_PLN_MOVL.restype = ctypes.c_bool
-
         # CPointSet
         self.kine.FX_CPointSet_Create.argtypes = []
         self.kine.FX_CPointSet_Create.restype = ctypes.c_void_p
@@ -55,20 +42,20 @@ class Marvin_Kine:
         self.kine.FX_CPointSet_Destroy.restype = None
 
         # CPointSet
-        self.kine.FX_CPointSet_OnInit.argtypes = [ctypes.c_void_p, ctypes.c_long]
+        self.kine.FX_CPointSet_OnInit.argtypes = [ctypes.c_void_p, ctypes.c_int32]
         self.kine.FX_CPointSet_OnInit.restype = ctypes.c_bool
 
         # CPointSet
         self.kine.FX_CPointSet_OnGetPointNum.argtypes = [ctypes.c_void_p]
-        self.kine.FX_CPointSet_OnGetPointNum.restype = ctypes.c_long
+        self.kine.FX_CPointSet_OnGetPointNum.restype = ctypes.c_int32
 
         # CPointSet
-        self.kine.FX_CPointSet_OnGetPoint.argtypes = [ctypes.c_void_p, ctypes.c_long]
+        self.kine.FX_CPointSet_OnGetPoint.argtypes = [ctypes.c_void_p, ctypes.c_int32]
         self.kine.FX_CPointSet_OnGetPoint.restype = ctypes.POINTER(ctypes.c_double)
 
         # MOVLA
         self.kine.FX_Robot_PLN_MOVLA_C.argtypes = [
-            ctypes.c_long,  # RobotSerial
+            ctypes.c_int32,  # RobotSerial
             ctypes.POINTER(ctypes.c_double),  # Start_XYZABC
             ctypes.POINTER(ctypes.c_double),  # End_XYZABC
             ctypes.POINTER(ctypes.c_double),  # Ref_Joints
@@ -78,22 +65,43 @@ class Marvin_Kine:
         ]
         self.kine.FX_Robot_PLN_MOVLA_C.restype = ctypes.c_bool
 
-        # MOVL_KEEPJA
-        self.kine.FX_Robot_PLN_MOVL_KeepJA_C.argtypes = [
-            ctypes.c_long,  # RobotSerial
-            ctypes.POINTER(ctypes.c_double),  # startjoints
-            ctypes.POINTER(ctypes.c_double),  # stopjoints
+        #Multi-Point Motion Planning
+        self.kine.FX_Robot_PLN_Set_MOVL_Start.argtypes = [
+            ctypes.c_int32,  # RobotSerial
+            ctypes.POINTER(ctypes.c_double),  # Ref_Joints (指向7个double)
+            ctypes.POINTER(ctypes.c_double),  # Start_XYZABC (6个double)
+            ctypes.POINTER(ctypes.c_double),  # End_XYZABC (6个double)
+            ctypes.c_double,  # Allow_Range
+            ctypes.c_int32,  # ZSP_Type
+            ctypes.POINTER(ctypes.c_double),  # ZSP_Para (6个double)
             ctypes.c_double,  # Vel
+            ctypes.c_double,  # Acc
+            ctypes.c_int32  # Freq
+        ]
+        self.kine.FX_Robot_PLN_Set_MOVL_Start.restype = ctypes.c_bool
+
+        self.kine.FX_Robot_PLN_Set_MOVL_Next_Point.argtypes=[
+            ctypes.c_int32,  # RobotSerial
+            ctypes.POINTER(ctypes.c_double),  # Next_XYZABC
+            ctypes.c_double,  # Allow_Range
+            ctypes.c_int32,  #ZSP_Type
+            ctypes.POINTER(ctypes.c_double),  # ZSP_Para
+            ctypes.c_double,  # VEL
             ctypes.c_double,  # ACC
+        ]
+        self.kine.FX_Robot_PLN_Set_MOVL_Next_Point.restype = ctypes.c_bool
+
+        self.kine.FX_Robot_PLN_Get_MOVL_Path_C.argtypes = [
+            ctypes.c_int32,  # RobotSerial
             ctypes.c_void_p  # ret_pset
         ]
-        self.kine.FX_Robot_PLN_MOVL_KeepJA_C.restype = ctypes.c_bool
+        self.kine.FX_Robot_PLN_Get_MOVL_Path_C.restype = ctypes.c_bool
 
-        self.kine.FX_LOG_SWITCH.argtypes = [c_long]
+        self.kine.FX_LOG_SWITCH.argtypes = [c_int32]
 
         self.kine.LOADMvCfg.argtypes = [
             c_char_p,  # FX_CHAR* path
-            ctypes.POINTER(c_long * 2),  # FX_INT32L TYPE[2]
+            ctypes.POINTER(c_int32 * 2),  # FX_INT32L TYPE[2]
             ctypes.POINTER((c_double * 3) * 2),  # FX_DOUBLE GRV[2][3]
             ctypes.POINTER(((c_double * 4) * 8) * 2),  # FX_DOUBLE DH[2][8][4]
             ctypes.POINTER(((c_double * 4) * 7) * 2),  # FX_DOUBLE PNVA[2][7][4]
@@ -105,29 +113,32 @@ class Marvin_Kine:
         self.kine.LOADMvCfg.restype = c_bool  # 返回类型FX_BOOL
 
         ''' ini type kine lmt'''
-        self.kine.FX_Robot_Init_Type.argtypes = [c_long, c_long]
+        self.kine.FX_Robot_Init_Type.argtypes = [c_int32, c_int32]
         self.kine.FX_Robot_Init_Type.restype = c_bool
-        self.kine.FX_Robot_Init_Kine.argtypes = [c_long, (c_double * 4) * 8]
+        self.kine.FX_Robot_Init_Kine.argtypes = [c_int32, (c_double * 4) * 8]
         self.kine.FX_Robot_Init_Kine.restype = c_bool
-        self.kine.FX_Robot_Init_Lmt.argtypes = [c_long, (c_double * 4) * 7, (c_double * 3) * 4]
+        self.kine.FX_Robot_Init_Lmt.argtypes = [c_int32, (c_double * 4) * 7, (c_double * 3) * 4]
         self.kine.FX_Robot_Init_Lmt.restype = c_bool
 
-        self.kine.FX_Robot_Tool_Set.argtypes = [c_long, (c_double * 4) * 4]
+        self.kine.FX_Robot_Tool_Set.argtypes = [c_int32, (c_double * 4) * 4]
         self.kine.FX_Robot_Tool_Set.restype = c_bool
 
-        self.kine.FX_Robot_Kine_FK_NSP.argtypes = [c_long,
+        self.kine.FX_Robot_UserFrame_Set.argtypes = [c_int32, (c_double * 4) * 4]
+        self.kine.FX_Robot_UserFrame_Set.restype = c_bool
+
+        self.kine.FX_Robot_Kine_FK_NSP.argtypes = [c_int32,
                                                    ctypes.POINTER(ctypes.c_double * 7),
                                                    ctypes.POINTER((ctypes.c_double * 4) * 4),
                                                    ctypes.POINTER((ctypes.c_double * 3) * 3)]
         self.kine.FX_Robot_Kine_FK_NSP.restype = c_bool
 
-        self.kine.FX_Robot_Kine_IK.argtypes = [c_long, POINTER(FX_InvKineSolvePara)]
+        self.kine.FX_Robot_Kine_IK.argtypes = [c_int32, POINTER(FX_InvKineSolvePara)]
         self.kine.FX_Robot_Kine_IK.restype = c_bool
 
-        self.kine.FX_Robot_Kine_IK_NSP.argtypes = [c_long, POINTER(FX_InvKineSolvePara)]
+        self.kine.FX_Robot_Kine_IK_NSP.argtypes = [c_int32, POINTER(FX_InvKineSolvePara)]
         self.kine.FX_Robot_Kine_IK_NSP.restype = c_bool
 
-        self.kine.FX_Robot_Kine_Jacb.argtypes = [c_long, c_double * 7, POINTER(FX_Jacobi)]
+        self.kine.FX_Robot_Kine_Jacb.argtypes = [c_int32, c_double * 7, POINTER(FX_Jacobi)]
         self.kine.FX_Robot_Kine_Jacb.restype = c_bool
 
         self.kine.FX_Matrix42XYZABCDEG.argtypes = [(c_double * 4) * 4, c_double * 6]
@@ -136,35 +147,37 @@ class Marvin_Kine:
         self.kine.FX_XYZABC2Matrix4DEG.argtypes = [ctypes.POINTER(ctypes.c_double * 6),
                                      ctypes.POINTER((ctypes.c_double * 4) * 4)]
 
-        self.kine.FX_Robot_CalEndXYZABC.argtypes = [c_double * 6, c_double * 3,c_long, c_double * 3,c_double*6]
+        self.kine.FX_Robot_CalEndXYZABC.argtypes = [c_double * 6, c_double * 3,c_int32, c_double * 3,c_double*6]
         self.kine.FX_Robot_CalEndXYZABC.restype = c_bool
 
-        self.kine.FX_Robot_PLN_MOVL.argtypes=[c_long,c_double*6,c_double*6,c_double*7,c_double,c_double,c_long,c_char_p]
+        self.kine.FX_Robot_PLN_MOVL.argtypes=[c_int32,
+                                              c_double * 6, c_double * 6,c_double * 7,
+                                                c_double,c_double,c_int32,c_char_p]
         self.kine.FX_Robot_PLN_MOVL.restype=c_bool
 
         self.kine.FX_Robot_PLN_MOVLA_C.argtypes = [
-            ctypes.c_int,  # RobotSerial
+            ctypes.c_int32,  # RobotSerial
             ctypes.POINTER(ctypes.c_double),
             ctypes.POINTER(ctypes.c_double),
             ctypes.POINTER(ctypes.c_double),
             ctypes.c_double,
             ctypes.c_double,
-            ctypes.c_int,
+            ctypes.c_int32,
             ctypes.c_void_p
         ]
         self.kine.FX_Robot_PLN_MOVLA_C.restype = ctypes.c_bool
 
-        self.kine.FX_Robot_PLN_MOVL_KeepJ.argtypes = [c_long, c_double * 7, c_double * 7, c_double, c_double, c_long,
+        self.kine.FX_Robot_PLN_MOVL_KeepJ.argtypes = [c_int32, c_double * 7, c_double * 7, c_double, c_double, c_int32,
                                                       c_char_p]
         self.kine.FX_Robot_PLN_MOVL_KeepJ.restype = c_bool
 
         self.kine.FX_Robot_PLN_MOVL_KeepJA_C.argtypes = [
-            ctypes.c_int,
+            ctypes.c_int32,
             ctypes.POINTER(ctypes.c_double),
             ctypes.POINTER(ctypes.c_double),
             ctypes.c_double,
             ctypes.c_double,
-            ctypes.c_int,
+            ctypes.c_int32,
             ctypes.c_void_p
         ]
         self.kine.FX_Robot_PLN_MOVL_KeepJA_C.restype = ctypes.c_bool
@@ -178,10 +191,63 @@ class Marvin_Kine:
         ]
         self.kine.FX_Robot_Iden_LoadDyn.restype = c_int
 
+        # M20 Parameters Identification
+        if hasattr(self.kine, 'FX_Robot_Iden_LoadDyn_M20'):
+            self.kine.FX_Robot_Iden_LoadDyn_M20.argtypes = [
+                c_char_p,  # path_ini (配置文件路径)
+                c_int,  # Type (机型类型)
+                c_char_p,  # path (采集数据文件路径)
+                POINTER(c_double),  # mass (输出：质量)
+                POINTER(c_double * 3),  # mr (输出：一阶矩 mcp*3)
+                POINTER(c_double * 6)  # I (输出：惯量 i*6)
+            ]
+            self.kine.FX_Robot_Iden_LoadDyn_M20.restype = c_int
+
+        self.kine.FX_Robot_PLN_MOV_Target_C.argtypes = [
+        ctypes.c_int32,                     # RobotSerial
+        ctypes.POINTER(ctypes.c_double),    # Start_XYZABC (6个double)
+        ctypes.POINTER(ctypes.c_double),    # End_XYZABC (6个double)
+        ctypes.POINTER(ctypes.c_double),    # Ref_Joints (7个double)
+        ctypes.c_double,                    # Vel
+        ctypes.c_double,                    # ACC
+        ctypes.c_int32,                     # Freq
+        ctypes.c_void_p                     # ret_pset
+        ]
+        self.kine.FX_Robot_PLN_MOV_Target_C.restype = ctypes.c_bool
+
+        # Dual-Arms Synchronous Motion Planning with Fixed Body
+        if hasattr(self.kine, 'FX_Robot_PLN_MOVL_Arms_Synchronous'):
+            self.kine.FX_Robot_PLN_MOVL_Arms_Synchronous.argtypes = [
+                ctypes.POINTER(ArmsSynchronousPlanningParams),  # ASPP
+                ctypes.c_void_p,                                # Arm0_Pln_Path
+                ctypes.c_void_p                                 # Arm1_Pln_Path
+            ]
+            self.kine.FX_Robot_PLN_MOVL_Arms_Synchronous.restype = ctypes.c_bool
+
+        # Joint Torque to EE Torque Mapping
+        if hasattr(self.kine, 'FX_Robot_JntTau2EETau'):
+            self.kine.FX_Robot_JntTau2EETau.argtypes = [
+                c_int32,  # RobotSerial
+                c_double * 7,  # q (关节角度，单位：度)
+                c_double * 7,  # Joint_Torque (关节力矩，单位：N·m)
+                c_double * 6  # EE_Torque (输出：末端力矩，单位：N·m)
+            ]
+            self.kine.FX_Robot_JntTau2EETau.restype = c_bool
+
+        # EE Linear Velocity Calculation
+        if hasattr(self.kine, 'FX_Robot_CalEELinerVel'):
+            self.kine.FX_Robot_CalEELinerVel.argtypes = [
+                c_int32,  # RobotSerial
+                c_double * 7,  # joint (关节角度，单位：度)
+                c_double * 7  # angvel (各关节角速度，单位：度/秒)
+            ]
+            self.kine.FX_Robot_CalEELinerVel.restype = c_double
+
     def create_point_set(self, point_type: int = 6) -> ctypes.c_void_p:
         """创建CPointSet对象"""
         pset = self.kine.FX_CPointSet_Create()
         if pset:
+            # 初始化点集类型，6对应6维数据(x,y,z,a,b,c)
             self.kine.FX_CPointSet_OnInit(pset, point_type)
         return pset
 
@@ -280,12 +346,12 @@ class Marvin_Kine:
         '''
         :param switch: 打印日志开：1；打印日志关：0
         '''
-        switch_ = c_long(switch)
+        switch_ = c_int32(switch)
         self.kine.FX_LOG_SWITCH(switch_)
 
     def load_config(self, arm_type: int, config_path: str):
         ''' 使用前，请一定确认机型，导入正确的配置文件。导入机械臂配置信息
-        :param srm_type: 选择左臂还是右臂, 左臂:0, 右臂:1
+        :param arm_type: 选择左臂还是右臂, 左臂:0, 右臂:1
         :param config_path: 本地机械臂配置文件a.MvKDCfg, 可相对路径.
         • a.MvKDCfg文件中包含与运动学、动力学计算相关的双臂参数，进行计算之前需要导入机械臂配置相关文件
         • TYPE=1007，Pilot-SRS机型（双臂为MARVIN）；TYPE=1017，Pilot-CCS机型双臂为MARVIN）！
@@ -298,7 +364,12 @@ class Marvin_Kine:
             raise ValueError("arm_type must be 0 or 1")
         if not os.path.exists(config_path):
             raise ValueError("no config file")
-        TYPE = (c_long * 2)()
+
+        if arm_type==0:
+            self.robot_tag=0
+        if arm_type==1:
+            self.robot_tag=1
+        TYPE = (c_int32 * 2)()
         GRV = ((c_double * 3) * 2)()
         DH = (((c_double * 4) * 8) * 2)()
         PNVA = (((c_double * 4) * 7) * 2)()
@@ -366,8 +437,8 @@ class Marvin_Kine:
                 if len(j67[i]) != 3:
                     raise ValueError("j67  must be 3 columns")
 
-        Serial = ctypes.c_long(self.robot_tag)
-        robot_type_ = c_long(robot_type)
+        Serial = ctypes.c_int32(self.robot_tag)
+        robot_type_ = c_int32(robot_type)
 
         DH = ((c_double * 4) * 8)()
         for i in range(8):
@@ -417,7 +488,7 @@ class Marvin_Kine:
             for i in range(len(tool_mat)):
                 if len(tool_mat[i]) != 4:
                     raise ValueError("tool_mat  must be 4 columns")
-        Serial = ctypes.c_long(self.robot_tag)
+        Serial = ctypes.c_int32(self.robot_tag)
 
         TOOL = ((c_double * 4) * 4)()
         for i in range(4):
@@ -437,9 +508,9 @@ class Marvin_Kine:
         '''移除工具运动学设置
         :return:bool
         '''
-        Serial = ctypes.c_long(self.robot_tag)
+        Serial = ctypes.c_int32(self.robot_tag)
         '''remove tool'''
-        self.kine.FX_Robot_Tool_Rmv.argtypes = [c_long]
+        self.kine.FX_Robot_Tool_Rmv.argtypes = [c_int32]
         self.kine.FX_Robot_Tool_Rmv.restype = c_bool
         success1 = self.kine.FX_Robot_Tool_Rmv(Serial)
         if success1:
@@ -447,6 +518,49 @@ class Marvin_Kine:
             return True
         else:
             logger.error('remove tool kinematics info failed!')
+            return False
+
+    def set_user_frame_kine(self, user_mat: list):
+        '''用户坐标系的设置,若需要在工件坐标系或其他自定义坐标系下进行运动学计算，在各关节参数初始化后，需要设置用户坐标系。
+        :param user_mat: list(4,4) 用户坐标系相对于机器人基座坐标系的齐次变换矩阵。
+        :return:bool
+        '''
+        if len(user_mat) != 4:
+            raise ValueError("user_mat  must be 4 rows")
+        else:
+            for i in range(len(user_mat)):
+                if len(user_mat[i]) != 4:
+                    raise ValueError("user_mat  must be 4 columns")
+        Serial = ctypes.c_int32(self.robot_tag)
+
+        TOOL = ((c_double * 4) * 4)()
+        for i in range(4):
+            for j in range(4):
+                TOOL[i][j] = user_mat[i][j]
+
+        '''set user frame'''
+        success1 = self.kine.FX_Robot_UserFrame_Set(Serial, TOOL)
+        if success1:
+            logger.info('set user frame info successful')
+            return True
+        else:
+            logger.error('set user frame info failed!')
+            return False
+
+    def remove_user_frame_kine(self):
+        '''用户坐标系的移除,恢复使用机器人基座坐标系作为运动学计算的参考坐标系
+        :return:bool
+        '''
+        Serial = ctypes.c_int32(self.robot_tag)
+        '''remove user frame '''
+        self.kine.FX_Robot_UserFrame_Rmv.argtypes = [c_int32]
+        self.kine.FX_Robot_UserFrame_Rmv.restype = c_bool
+        success1 = self.kine.FX_Robot_UserFrame_Rmv(Serial)
+        if success1:
+            logger.info('remove user frame  info successful')
+            return True
+        else:
+            logger.error('remove user frame  info failed!')
             return False
 
     def fk(self,joints: list):
@@ -459,17 +573,15 @@ class Marvin_Kine:
         if len(joints) != 7:
             raise ValueError("shape error: fk input joints must be (7,)")
 
-        Serial = ctypes.c_long(self.robot_tag)
-
-        j0, j1, j2, j3, j4, j5, j6 = joints
-        joints_double = (ctypes.c_double * 7)(j0, j1, j2, j3, j4, j5, j6)
+        Serial = ctypes.c_int32(self.robot_tag)
+        joints_double = (ctypes.c_double * 7)(*joints)
         Matrix4x4 = ((ctypes.c_double * 4) * 4)
         pg = Matrix4x4()
         for i in range(4):
             for j in range(4):
                 pg[i][j] = 1.0 if i == j else 0.0
 
-        self.kine.FX_Robot_Kine_FK.argtypes = [c_long,
+        self.kine.FX_Robot_Kine_FK.argtypes = [c_int32,
                                                ctypes.POINTER(ctypes.c_double * 7),
                                                ctypes.POINTER((ctypes.c_double * 4) * 4)]
         self.kine.FX_Robot_Kine_FK.restype = c_bool
@@ -494,9 +606,8 @@ class Marvin_Kine:
 
         if len(joints) != 7:
             raise ValueError("shape error: fk input joints must be (7,)")
-        Serial = ctypes.c_long(self.robot_tag)
-        j0, j1, j2, j3, j4, j5, j6 = joints
-        joints_double = (ctypes.c_double * 7)(j0, j1, j2, j3, j4, j5, j6)
+        Serial = ctypes.c_int32(self.robot_tag)
+        joints_double = (ctypes.c_double * 7)(*joints)
         Matrix4x4 = ((ctypes.c_double * 4) * 4)
         pg = Matrix4x4()
         for i in range(4):
@@ -522,7 +633,7 @@ class Marvin_Kine:
             return False
 
     def ik(self, structure_data):
-        '''末端位置和姿态逆解到关节值
+        '''末端位置和姿态逆解到关节值，通过结构体数据判断逆解情况：是否成功； 失败原因等。
         :param 结构体数据
             输入参数：
                 m_Input_IK_TargetTCP：末端位置姿态4x4列表，可通过正解接口获取或者指定末端的位置和旋转
@@ -574,7 +685,7 @@ class Marvin_Kine:
                                 第6关节的值为j6,此时使用公式j7=(a0^2)*j6+ a1*j6+a2  将得到第7个关节的最大限制位置
                                 如果选取的解里面的第7关节小于j7, 则不发生干涉, 本组解可被驱动到达.
         '''
-        Serial = ctypes.c_long(self.robot_tag)
+        Serial = ctypes.c_int32(self.robot_tag)
         self.sp=structure_data
         success = self.kine.FX_Robot_Kine_IK(Serial, byref(self.sp))
         if not success:
@@ -594,7 +705,6 @@ class Marvin_Kine:
             all_joint_list = self.sp.m_OutPut_AllJoint.to_list()
             all_joint_8x8 = convert_to_8x8_matrix(all_joint_list)
             logger.info(f'all ik joints:{all_joint_8x8 }')
-
             return self.sp
 
     def mat4x4_to_mat1x16(self,pose_mat):
@@ -606,6 +716,19 @@ class Marvin_Kine:
 
     def ik_nsp(self, sturcture_data):
         '''逆解优化：可调整方向,不能单独使用，ik得到的逆运动学解的臂角不满足当前选解需求时使用。
+            结构体可真实反馈逆解情况
+    
+        输入数据里必须检查：
+            1）m_Input_IK_TargetTCP 是否超过机器人可达，
+            2）m_Input_IK_RefJoint ， 非零位的TCP的参考关节角度不能全为0
+            3）如果需要使用零空间臂角优化，m_Input_IK_ZSPType，m_Input_IK_ZSPPara，m_Input_ZSP_Angle需要设置
+    
+        如果逆解失败，可通过以下tag分析失败原因：
+            1）m_Output_IsOutRange 为 true, 输入的位置姿态矩阵机器人不可达。
+            2）m_Output_IsDeg 为 true, 关节间有奇异，调整参考角度
+            3）m_Output_IsJntExd 为 true, 有关节超出正负限位，细查看 m_Output_JntExdTags可知具体超限关节，再调整参考角度
+
+
             输入参数：
                 m_Input_IK_TargetTCP：末端位置姿态4x4列表，可通过正解接口获取或者指定末端的位置和旋转
                 m_Input_IK_RefJoint：参考输入角度，约束构想接近参考解读，防止解出来的构型跳变。该构型的肩、肘、腕组成初始臂角平面，以肩到腕方向为Z向量，参考角第四关节不能为零
@@ -629,7 +752,7 @@ class Marvin_Kine:
         输出：
             成功：True/1; 失败：False/0
         '''
-        Serial = ctypes.c_long(self.robot_tag)
+        Serial = ctypes.c_int32(self.robot_tag)
         self.sp=sturcture_data
         success = self.kine.FX_Robot_Kine_IK_NSP(Serial, byref(self.sp))
         if not success:
@@ -648,11 +771,8 @@ class Marvin_Kine:
         if len(joints) != 7:
             raise ValueError("joints must be (7,)")
 
-        Serial = ctypes.c_long(self.robot_tag)
-
-        joints_double = ctypes.c_double * 7
-        j0, j1, j2, j3, j4, j5, j6 = joints
-        joints_value = joints_double(j0, j1, j2, j3, j4, j5, j6)
+        Serial = ctypes.c_int32(self.robot_tag)
+        joints_value = (ctypes.c_double * 7)(*joints)
 
         example_matrix = [
             [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
@@ -714,8 +834,7 @@ class Marvin_Kine:
         if len(xyzabc) != 6:
             raise ValueError("length of xyzabc must be 6")
 
-        j0, j1, j2, j3, j4, j5 = xyzabc
-        joints_double = (ctypes.c_double * 6)(j0, j1, j2, j3, j4, j5)
+        joints_double = (ctypes.c_double * 6)(*xyzabc)
         Matrix4x4 = ((ctypes.c_double * 4) * 4)
         pg = Matrix4x4()
         for i in range(4):
@@ -792,14 +911,11 @@ class Marvin_Kine:
         if type(rot_type)!=int:
             raise ValueError("rot_type must be (3,)")
 
-        s0, s1, s2, s3, s4, s5 = start_xyzabc
-        start = (ctypes.c_double * 6)(s0, s1, s2, s3, s4, s5)
-        ps0,ps1,ps2=pose_offset
-        pose_off=(ctypes.c_double * 3)(ps0,ps1,ps2)
+        start = (ctypes.c_double * 6)(*start_xyzabc)
+        pose_off=(ctypes.c_double * 3)(*pose_offset)
         angle0,angle1,angle2=angle_param
         angle=(ctypes.c_double * 3)(angle0,angle1,angle2)
-        rot = ctypes.c_long(rot_type)
-
+        rot = ctypes.c_int32(rot_type)
         end_xyzabc = (c_double * 6)(0, 0, 0, 0, 0, 0)
         success = self.kine.FX_Robot_CalEndXYZABC(start,pose_off,rot,angle,end_xyzabc)
 
@@ -818,8 +934,8 @@ class Marvin_Kine:
         :param start_xyzabc:起始点末端的位置和姿态：xyz平移单位：mm， abc旋转单位：度。
         :param end_xyzabc:结束点末端的位置和姿态：xyz平移单位：mm， abc旋转单位：度。
         :param ref_joints:参考关节构型，也是规划文件的起始点位。
-        :param vel:约束了输出的规划文件的速度。单位毫米/秒， 最小为0.1mm/s， 最大为1000 mm/s
-        :param acc:约束了输出的规划文件的加速度。单位毫米/平方秒， 最小为0.1mm/s^2， 最大为1000 mm/s^2
+        :param vel:约束了输出的规划文件的速度。单位毫米/秒， 最小为0.1mm/s， 最大为500 mm/s
+        :param acc:约束了输出的规划文件的加速度。单位毫米/平方秒， 最小为0.1mm/s^2， 最大为500 mm/s^2
         :param freq_hz:设置内部规划频率(注意：基频设置为1000Hz，下发点位频率若不是基频的整数分频，则默认频率为500Hz)
         :param save_path:保存的规划文件的路径
         :return: bool
@@ -829,24 +945,17 @@ class Marvin_Kine:
                 3 movL的特点在于根据提供的起始目标笛卡尔位姿和终止目标笛卡尔位姿规划一段直线路径点，该接口不约束到达终点时的机器人构型。
                 4 一段规划轨迹会分为加速段，匀速段和减速段， 当起点到终点的距离过短时，匀速段的速度和加速度可能达不到设置值，请知悉。
         '''
-        Serial = ctypes.c_long(self.robot_tag)
+        Serial = ctypes.c_int32(self.robot_tag)
 
-        freq=ctypes.c_long(freq_hz)
+        freq=ctypes.c_int32(freq_hz)
 
         path = save_path.encode('utf-8')
         path_char = ctypes.c_char_p(path)
-
-        s0,s1,s2,s3,s4,s5=start_xyzabc
-        start= (ctypes.c_double * 6)( s0,s1,s2,s3,s4,s5)
-
-        e0,e1,e2,e3,e4,e5=end_xyzabc
-        end= (ctypes.c_double * 6)(e0,e1,e2,e3,e4,e5)
-
+        start= (ctypes.c_double * 6)( *start_xyzabc)
+        end= (ctypes.c_double * 6)(*end_xyzabc)
         vel_value=c_double(vel)
         acc_value=c_double(acc)
-
-        j0, j1, j2, j3, j4, j5, j6 = ref_joints
-        joints_vel_value = (c_double * 7)(j0, j1, j2, j3, j4, j5, j6)
+        joints_vel_value = (c_double * 7)(*ref_joints)
 
         success1=self.kine.FX_Robot_PLN_MOVL(Serial,start,end,joints_vel_value,vel_value,acc_value,freq,path_char)
         if success1:
@@ -860,13 +969,13 @@ class Marvin_Kine:
     def movLA(self, start_xyzabc: List[float], end_xyzabc: List[float],
               ref_joints: List[float], vel: float, acc: float,freq_hz:int,
               dimension: int = 7) -> tuple[List[List[float]], ctypes.c_void_p]:
-   
+
         '''直线规划，执行MOVLA规划并返回点集数据(频率500Hz)
         :param start_xyzabc:起始点末端的位置和姿态：xyz平移单位：mm， abc旋转单位：度。
         :param end_xyzabc:结束点末端的位置和姿态：xyz平移单位：mm， abc旋转单位：度。
         :param ref_joints:参考关节构型，也是规划文件的起始点位。
-        :param vel:约束了输出的规划文件的速度。单位毫米/秒， 最小为0.1mm/s， 最大为1000 mm/s
-        :param acc:约束了输出的规划文件的加速度。单位毫米/平方秒， 最小为0.1mm/s^2， 最大为1000 mm/s^2
+        :param vel:约束了输出的规划文件的速度。单位毫米/秒， 最小为0.1mm/s， 最大为500 mm/s
+        :param acc:约束了输出的规划文件的加速度。单位毫米/平方秒， 最小为0.1mm/s^2， 最大为500 mm/s^2
         :param freq_hz:设置内部规划频率(注意：基频设置为1000Hz，下发点位频率若不是基频的整数分频，则默认频率为500Hz)
         :return: 规划得到的点集列表
           特别提示:1 需要读函数返回值,如果关节超限,返回为false,并且不会保存规划的PVT文件.
@@ -874,8 +983,8 @@ class Marvin_Kine:
                 3 movL的特点在于根据提供的起始目标笛卡尔位姿和终止目标笛卡尔位姿规划一段直线路径点，该接口不约束到达终点时的机器人构型。
                 4 一段规划轨迹会分为加速段，匀速段和减速段， 当起点到终点的距离过短时，匀速段的速度和加速度可能达不到设置值，请知悉。
         '''
-        Serial = ctypes.c_long(self.robot_tag)
-        freq = ctypes.c_long(freq_hz)
+        Serial = ctypes.c_int32(self.robot_tag)
+        freq = ctypes.c_int32(freq_hz)
         if len(start_xyzabc) != 6:
             raise ValueError("start_xyzabc must have 6 elements")
         start_array = (ctypes.c_double * 6)(*start_xyzabc)
@@ -886,8 +995,8 @@ class Marvin_Kine:
             raise ValueError("ref_joints must have 7 elements")
         joints_array = (ctypes.c_double * 7)(*ref_joints)
 
-        vel_value = ctypes.c_double(vel)
-        acc_value = ctypes.c_double(acc)
+        vel_arr = ctypes.c_double(vel)
+        acc_arr = ctypes.c_double(acc)
 
         pset = self.create_point_set(dimension)
         if not pset:
@@ -896,11 +1005,11 @@ class Marvin_Kine:
         try:
             success = self.kine.FX_Robot_PLN_MOVLA_C(
                 Serial,
-                ctypes.cast(start_array, ctypes.POINTER(ctypes.c_double)),
-                ctypes.cast(end_array, ctypes.POINTER(ctypes.c_double)),
-                ctypes.cast(joints_array, ctypes.POINTER(ctypes.c_double)),
-                vel_value,
-                acc_value,
+                start_array,
+                end_array,
+                joints_array,
+                vel_arr,
+                acc_arr,
                 freq,
                 pset
             )
@@ -915,13 +1024,13 @@ class Marvin_Kine:
             raise e
 
 
-    def movL_KeepJ(self,start_joints:list, end_joints:list,vel:float,acc:float,freq_hz:int,save_path):
+    def movL_KeepJ(self,start_joints:list, end_joints:list,vel:float,acc:float,freq_hz:int,save_path)->bool:
         '''直线规划保持关节构型, 规划文件的点位频率50Hz，即每20ms执行一行
 
         :param start_joints:起始点各个关节位置（单位：角度）
         :param end_joints:终点各个关节位置（单位：角度）
-        :param vel:约束了输出的规划文件的速度。单位毫米/秒， 最小为0.1mm/s， 最大为1000 mm/s
-        :param acc:约束了输出的规划文件的加速度。单位毫米/平方秒， 最小为0.1mm/s^2， 最大为1000 mm/s^2
+        :param vel:约束了输出的规划文件的速度。单位毫米/秒， 最小为0.1mm/s， 最大为500 mm/s
+        :param acc:约束了输出的规划文件的加速度。单位毫米/平方秒， 最小为0.1mm/s^2， 最大为500 mm/s^2
         :param freq_hz:设置内部规划频率(注意：基频设置为1000Hz，下发点位频率若不是基频的整数分频，则默认频率为500Hz)
         :param save_path:规划文件的保存路径
         :return: bool
@@ -931,22 +1040,27 @@ class Marvin_Kine:
                 4 一段规划轨迹会分为加速段，匀速段和减速段， 当起点到终点的距离过短时，匀速段的速度和加速度可能达不到设置值，请知悉。
         '''
 
-        Serial = ctypes.c_long(self.robot_tag)
-        freq = ctypes.c_long(freq_hz)
+        Serial = ctypes.c_int32(self.robot_tag)
+        freq = ctypes.c_int32(freq_hz)
         path = save_path.encode('utf-8')
         path_char = ctypes.c_char_p(path)
 
-        s0,s1,s2,s3,s4,s5,s6=start_joints
-        start= (ctypes.c_double * 7)( s0,s1,s2,s3,s4,s5,s6)
+        start_array = (ctypes.c_double * 7)(*start_joints)
+        end_array = (ctypes.c_double * 7)(*end_joints)
 
-        e0,e1,e2,e3,e4,e5,e6=end_joints
-        end= (ctypes.c_double * 7)(e0,e1,e2,e3,e4,e5,e6)
+        vel_value = ctypes.c_double(vel)
+        acc_value = ctypes.c_double(acc)
 
-        vel_value=c_double(vel)
-        acc_value = c_double(acc)
-
-        success1=self.kine.FX_Robot_PLN_MOVL_KeepJ(Serial,start,end,vel_value,acc_value,freq,path_char)
-        if success1:
+        success = self.kine.FX_Robot_PLN_MOVL_KeepJ(
+            Serial,
+            start_array,
+            end_array,
+            vel_value,
+            acc_value,
+            freq,
+            path_char
+        )
+        if success:
             if os.path.exists(save_path):
                 logger.info(f'Plan MOVL KeepJ successful, PATH saved as :{save_path}')
                 return True
@@ -956,13 +1070,13 @@ class Marvin_Kine:
 
     def movL_KeepJA(self, start_joints: List[float], end_joints: List[float],
               vel: float, acc: float,freq_hz:int,
-              dimension: int = 7) -> List[List[float]]:
-        '''直线规划，执行movL_KeepJA规划并返回点集数据(频率500Hz)
+              dimension: int = 7)-> tuple[List[List[float]], ctypes.c_void_p]:
+        '''直线规划，执行movL_KeepJA规划并返回点集数据
 
                :param start_joints:起始点各个关节位置（单位：角度）
                :param end_joints:终点各个关节位置（单位：角度）
-               :param vel:约束了输出的规划文件的速度。单位毫米/秒， 最小为0.1mm/s， 最大为1000 mm/s
-               :param acc:约束了输出的规划文件的加速度。单位毫米/平方秒， 最小为0.1mm/s^2， 最大为10000 mm/s^2
+               :param vel:约束了输出的规划文件的速度。单位毫米/秒， 最小为0.1mm/s， 最大为500 mm/s
+               :param acc:约束了输出的规划文件的加速度。单位毫米/平方秒， 最小为0.1mm/s^2， 最大为500 mm/s^2
                :param freq_hz:设置内部规划频率(注意：基频设置为1000Hz，下发点位频率若不是基频的整数分频，则默认频率为500Hz)
                :return: 规划得到的点集列表
                特别提示:1 需要读函数返回值,如果关节超限,返回为false,并且不会保存规划的点集.
@@ -971,15 +1085,13 @@ class Marvin_Kine:
                        4 一段规划轨迹会分为加速段，匀速段和减速段， 当起点到终点的距离过短时，匀速段的速度和加速度可能达不到设置值，请知悉。
                '''
 
-        Serial = ctypes.c_long(self.robot_tag)
-        freq = ctypes.c_long(freq_hz)
-        s0, s1, s2, s3, s4, s5, s6 = start_joints
-        start = (ctypes.c_double * 7)(s0, s1, s2, s3, s4, s5, s6)
-        e0, e1, e2, e3, e4, e5, e6 = end_joints
-        end = (ctypes.c_double * 7)(e0, e1, e2, e3, e4, e5, e6)
-        vel_value = c_double(vel)
-        acc_value = c_double(acc)
-        # 创建CPointSet对象
+        Serial = ctypes.c_int32(self.robot_tag)
+        freq = ctypes.c_int32(freq_hz)
+        start_array = (ctypes.c_double * 7)(*start_joints)
+        end_array = (ctypes.c_double * 7)(*end_joints)
+        vel_arr = c_double(vel)
+        acc_arr = c_double(acc)
+
         pset = self.create_point_set(dimension)
         if not pset:
             raise RuntimeError("Failed to create CPointSet object")
@@ -987,23 +1099,243 @@ class Marvin_Kine:
         try:
             success = self.kine.FX_Robot_PLN_MOVL_KeepJA_C(
                 Serial,
-                ctypes.cast(start, ctypes.POINTER(ctypes.c_double)),
-                ctypes.cast(end, ctypes.POINTER(ctypes.c_double)),
-                vel_value,
-                acc_value,
+                start_array,
+                end_array,
+                vel_arr,
+                acc_arr,
                 freq,
                 pset
             )
 
-            if success:
-                data = self.get_point_set_data(pset, dimension)
-                print(f'Plan MOVL_KeepJA successful, got {len(data)} points')
-                return data
-            else:
-                print('Plan MOVL_KeepJA failed!')
-                return []
-        finally:
+            if not success:
+                self.destroy_point_set(pset)
+                return [], None
+            data = self.get_point_set_data(pset, dimension)
+            print(f'Plan movL_KeepJA successful, got {len(data)} points')
+            return data, pset
+        except Exception as e:
             self.destroy_point_set(pset)
+            raise e
+
+    def mov_target(self,
+                start_xyzabc: List[float],   # 6个元素
+                end_xyzabc: List[float],     # 6个元素
+                ref_joints: List[float],     # 7个元素
+                vel: float,
+                acc: float,
+                freq_hz: int,
+                dimension: int = 7) -> tuple[List[List[float]], ctypes.c_void_p]:
+        """点到点规划（直线优先、关节兜底），规划后返回点集数据
+
+        :param start_xyzabc: 起始点位姿 (X, Y, Z, A, B, C) 单位：mm 和 度
+        :param end_xyzabc:   终点位姿 (X, Y, Z, A, B, C)
+        :param ref_joints:   参考关节角 (7个关节，单位：度)
+        :param vel:          速度，单位 mm/s，范围 0.1~500
+        :param acc:          加速度，单位 mm/s²，范围 0.1~500
+        :param freq_hz:      规划频率（基频1000Hz，下发频率可能被调整）
+        :return: (点集列表, pset指针) 维度根据实际规划确定
+        """
+        if len(start_xyzabc) != 6 or len(end_xyzabc) != 6 or len(ref_joints) != 7:
+            raise ValueError("start_xyzabc and end_xyzabc must have 6 elements, ref_joints must have 7 elements")
+
+        serial = ctypes.c_int32(self.robot_tag)   
+        freq = ctypes.c_int32(freq_hz)
+
+        start_arr = (ctypes.c_double * 6)(*start_xyzabc)
+        end_arr   = (ctypes.c_double * 6)(*end_xyzabc)
+        ref_arr   = (ctypes.c_double * 7)(*ref_joints)
+
+        vel_val = ctypes.c_double(vel)
+        acc_val = ctypes.c_double(acc)
+
+        pset = self.create_point_set(dimension)   
+        if not pset:
+            raise RuntimeError("Failed to create CPointSet object")
+
+        try:
+            success = self.kine.FX_Robot_PLN_MOV_Target_C(
+                serial,
+                start_arr,
+                end_arr,
+                ref_arr,
+                vel_val,
+                acc_val,
+                freq,
+                pset
+            )
+
+            if not success:
+                self.destroy_point_set(pset)
+                return [], None
+
+            data = self.get_point_set_data(pset, dimension)
+            print(f'Plan MOV_TargetA successful, got {len(data)} points')
+            return data, pset
+
+        except Exception as e:
+            self.destroy_point_set(pset)
+            raise e
+
+    def movL_synchronous(self, aspp: 'ArmsSynchronousPlanningParams',
+                             dimension: int = 7) -> tuple[List[List[float]], ctypes.c_void_p,
+                                                           List[List[float]], ctypes.c_void_p]:
+        '''双臂协同直线规划（躯干固定），返回双臂的规划点集
+
+        :param aspp: 双臂同步规划参数，ArmsSynchronousPlanningParams 对象或同名字段的 dict
+        :param dimension: 输出点集维度，默认 7（双臂关节角度）
+        :return: (arm0_data, arm0_pset, arm1_data, arm1_pset)
+                 其中 pset 是点集句柄（ctypes.c_void_p），
+                 调用者必须在使用完毕后调用 self.destroy_point_set(pset) 释放。
+                 失败时返回 ([], None, [], None)
+
+        特别提示:
+            1. 该接口不区分机械臂序号，内部使用已初始化的双臂运动学参数，
+               调用前需分别完成左臂(arm_type=0)与右臂(arm_type=1)的运动学初始化。
+            2. 以较长一侧手臂的路径长度为主轴，双臂按相同时间比例同步运动，
+               运动过程中躯干（机体）保持固定。
+            3. World_Co_Flag 为 False 时，双臂位姿分别基于各自机械臂基坐标系给定；
+               为 True 时，双臂位姿基于机体坐标系给定，需同时提供 Skye_Body_Start_PRR。
+            4. 需要 libKine 库为包含 FX_Robot_PLN_MOVL_DualArm_FixBody 接口的新版本。
+        '''
+        if not hasattr(self.kine, 'FX_Robot_PLN_MOVL_Arms_Synchronous'):
+            raise RuntimeError('FX_Robot_PLN_MOVL_Arms_Synchronous is not exported by current libKine')
+
+        if isinstance(aspp, dict):
+            aspp = ArmsSynchronousPlanningParams(**aspp)
+        if not isinstance(aspp, ArmsSynchronousPlanningParams):
+            raise TypeError('aspp must be an ArmsSynchronousPlanningParams or dict')
+
+        pset_arm0 = self.create_point_set(dimension)
+        pset_arm1 = self.create_point_set(dimension)
+        if not pset_arm0 or not pset_arm1:
+            self.destroy_point_set(pset_arm0)
+            self.destroy_point_set(pset_arm1)
+            raise RuntimeError("Failed to create CPointSet object")
+
+        try:
+            success = self.kine.FX_Robot_PLN_MOVL_Arms_Synchronous(
+                ctypes.byref(aspp),
+                pset_arm0,
+                pset_arm1
+            )
+            if not success:
+                self.destroy_point_set(pset_arm0)
+                self.destroy_point_set(pset_arm1)
+                return [], None, [], None
+            data_arm0 = self.get_point_set_data(pset_arm0, dimension)
+            data_arm1 = self.get_point_set_data(pset_arm1, dimension)
+            logger.info(f'Plan MOVL arms synchronous successful, got {len(data_arm0)} and '
+                        f'{len(data_arm1)} points')
+            return data_arm0, pset_arm0, data_arm1, pset_arm1
+        except Exception as e:
+            self.destroy_point_set(pset_arm0)
+            self.destroy_point_set(pset_arm1)
+            raise e
+
+    def multi_movL_set_start(self, ref_joints: List[float], start_xyzabc: List[float],
+                             end_xyzabc: List[float], allow_range: float, zsp_type: int,
+                             zsp_para: List[float], vel: float, acc: float, freq: int) -> bool:
+        """设置MOVL直线规划起始段（含起始点、目标点、过渡参数等）
+        :param ref_joints:起始点各个关节位置（单位：角度）
+        :param start_xyzabc:坐标空间的起点
+        :param end_joints:坐标空间的起点终点
+        :param allow_range: 允许改变臂焦的范围
+        :param zsp_type: 是否改变臂角度
+        :param zsp_para: 臂角参数
+        :param vel:约束了输出的规划文件的速度。单位毫米/秒， 最小为0.1mm/s， 最大为500 mm/s
+        :param acc:约束了输出的规划文件的加速度。单位毫米/平方秒， 最小为0.1mm/s^2， 最大为500 mm/s^2
+        :param freq_hz:设置内部规划频率(注意：基频设置为1000Hz，下发点位频率若不是基频的整数分频，则默认频率为500Hz)
+        :return: 成功返回True，失败返回False
+        """
+        if len(ref_joints) != 7:
+            raise ValueError(f"ref_joints must have 7 elements, got {len(ref_joints)}")
+        if len(start_xyzabc) != 6:
+            raise ValueError(f"start_xyzabc must have 6 elements, got {len(start_xyzabc)}")
+        if len(end_xyzabc) != 6:
+            raise ValueError(f"end_xyzabc must have 6 elements, got {len(end_xyzabc)}")
+        if len(zsp_para) != 6:
+            raise ValueError(f"zsp_para must have 6 elements, got {len(zsp_para)}")
+
+        serial = ctypes.c_int32(self.robot_tag)  # FX_INT32L → c_int32
+        ref_arr = (ctypes.c_double * 7)(*ref_joints)
+        start_arr = (ctypes.c_double * 6)(*start_xyzabc)
+        end_arr = (ctypes.c_double * 6)(*end_xyzabc)
+        allow_val = ctypes.c_double(allow_range)
+        zsp_type_val = ctypes.c_int32(zsp_type)
+        zsp_arr = (ctypes.c_double * 6)(*zsp_para)
+        vel_val = ctypes.c_double(vel)
+        acc_val = ctypes.c_double(acc)
+        freq_val = ctypes.c_int32(freq)
+
+        result = self.kine.FX_Robot_PLN_Set_MOVL_Start(
+            serial, ref_arr, start_arr, end_arr,
+            allow_val, zsp_type_val, zsp_arr,
+            vel_val, acc_val, freq_val
+        )
+        return result
+
+    def multi_movL_next_point(self,
+                                next_xyzabc: List[float],  # 下一个途经点位姿 [6个]
+                                allow_range: float,
+                                zsp_type: int,
+                                zsp_para: List[float],  # 6个过渡参数
+                                vel: float,
+                                acc: float
+                                ) -> bool:
+        """
+        设置MOVL直线规划的中间途经点（需先调用multi_movL_set_start）
+        :param next_xyzabc:坐标空间加点
+        :param allow_range: 允许改变臂焦的范围
+        :param zsp_type: 是否改变臂角度
+        :param zsp_para: 臂角参数
+        :param vel:约束了输出的规划文件的速度。单位毫米/秒， 最小为0.1mm/s， 最大为500 mm/s
+        :param acc:约束了输出的规划文件的加速度。单位毫米/平方秒， 最小为0.1mm/s^2， 最大为500 mm/s^2
+        :return: 成功返回True，失败返回False
+        """
+        serial = ctypes.c_int32(self.robot_tag)
+        next_arr = (ctypes.c_double * 6)(*next_xyzabc)
+        zsp_arr = (ctypes.c_double * 6)(*zsp_para)
+        zsp_type_arr = ctypes.c_int32(zsp_type)
+        allow_range_arr = ctypes.c_double(allow_range)
+        vel_arr=ctypes.c_double(vel)
+        acc_var=ctypes.c_double(acc)
+
+        success = self.kine.FX_Robot_PLN_Set_MOVL_Next_Point(
+            serial,
+            next_arr,
+            allow_range_arr,
+            zsp_type_arr,
+            zsp_arr,
+            vel_arr,
+            acc_var
+        )
+        return success
+
+    def multi_movL_get_points(self, dimension: int = 7)-> tuple[List[List[float]], ctypes.c_void_p]:
+        """
+        获取已设置的多段MOVL规划路径点集（需先调用multi_movL_set_start和若干multi_movL_next_point）
+        :param dimension: 点集维度，默认为7（关节角度）
+        :return: (data_list, pset) 其中pset是点集句柄（ctypes.c_void_p），
+                 调用者必须在使用完毕后调用 self.destroy_point_set(pset) 释放。
+                 失败时返回 ([], None)
+        """
+        serial = ctypes.c_int32(self.robot_tag)
+        pset = self.create_point_set(dimension)
+        if not pset:
+            raise RuntimeError("Failed to create point set object")
+
+        success = self.kine.FX_Robot_PLN_Get_MOVL_Path_C(
+            serial,
+            ctypes.c_void_p(pset)
+        )
+        if success:
+            data = self.get_point_set_data(pset, dimension)
+            print(f'Get MOVL path successful, got {len(data)} points')
+            return data, pset
+        else:
+            self.destroy_point_set(pset)
+            print('Get MOVL path failed!')
+            return [], None
 
     def identify_tool_dyn(self, robot_type: int, ipath: str):
         '''工具动力学参数辨识
@@ -1013,9 +1345,9 @@ class Marvin_Kine:
             辨识成功，返回一个长度为10的list:
                         m,mcp*3,i*6
             辨识失败，返回错误类型：
-                    ret=1, 计算错误，需重新采集数据计算； 
-                    ret=2,打开采集数据文件错误，须检查采样文件； 
-                    ret=3,配置文件被修改； 
+                    ret=1, 计算错误，需重新采集数据计算；
+                    ret=2,打开采集数据文件错误，须检查采样文件；
+                    ret=3,配置文件被修改；
                     ret=4, 采集时间不够，缺少有效数据
 
         '''
@@ -1079,7 +1411,145 @@ class Marvin_Kine:
                 return "ret=3,配置文件被修改"
             elif ret_int==4:
                 return 'ret=4, 采集时间不够，缺少有效数据'
+            elif ret_int==5:
+                return 'ret=5, 读写文件失败'
+            
+    def identify_tool_dyn_m20(self, ipath_ini: str, robot_type: int, ipath: str):
+        '''M20 工具动力学参数辨识
+        :param ipath_ini: string, 配置文件（.ini）路径
+        :param robot_type: int . 1:CCS机型，2:SRS机型
+        :param ipath: string, 相对路径导入工具辨识轨迹数据。
+        :return:
+            辨识成功，返回一个长度为10的list:
+                        m,mcp*3,i*6
+            辨识失败，返回错误类型：
+                    ret=1, 计算错误，需重新采集数据计算；
+                    ret=2,打开采集数据文件错误，须检查采样文件；
+                    ret=3,配置文件被修改；
+                    ret=4, 采集时间不够，缺少有效数据
 
+        '''
+        if type(robot_type) != int:
+            raise ValueError("robot_type must be int type")
+
+        if not os.path.exists(ipath_ini):
+            raise ValueError(f"no {ipath_ini}, pls check!")
+
+        if not os.path.exists(ipath):
+            raise ValueError(f"no {ipath}, pls check!")
+
+        if robot_type==1:
+            print(f'CCS tool identy (M20)')
+        elif robot_type==2:
+            print(f'SRS tool identy (M20)')
+
+        ini_path_char = ctypes.c_char_p(ipath_ini.encode('utf-8'))
+        robot_type_ = c_int(robot_type)
+        iden_path = ipath.encode('utf-8')
+        path_char = ctypes.c_char_p(iden_path)
+
+        mm_ptr = pointer(c_double(0))
+        mcp_ptr = (c_double * 3)()
+        ii_ptr = (c_double * 6)()
+
+        ret_int = self.kine.FX_Robot_Iden_LoadDyn_M20(
+            ini_path_char,
+            robot_type_,
+            path_char,
+            mm_ptr,
+            mcp_ptr,
+            ii_ptr
+        )
+        if ret_int==0:
+            logger.info('Identify tool dynamics successful (M20)')
+
+            dyn_para=[]
+            m_val = mm_ptr.contents.value
+            mcp_list = [mcp_ptr[i] for i in range(3)]
+            ii_list = [ii_ptr[i] for i in range(6)]
+            'ixx iyy izz ixy ixz iyz'
+
+            dyn_para.append(m_val)
+            for i in mcp_list:
+                dyn_para.append(i)
+
+            dyn_para.append(ii_list[0])
+            dyn_para.append(ii_list[3])
+            dyn_para.append(ii_list[4])
+            dyn_para.append(ii_list[1])
+            dyn_para.append(ii_list[5])
+            dyn_para.append(ii_list[2])
+
+            logger.info(f'tool dynamics[m,mx,my,mz,ixx,ixy,ixz,iyy,iyz,izz]: {dyn_para}')
+            return dyn_para
+        else:
+            logger.error('Identify tool dynamics failed! (M20)')
+            logger.error(f'identify_tool_dyn_m20 返回错误码:{ret_int}\n ret=1, 计算错误，需重新采集数据计算\n ret=2,打开采集数据文件错误，须检查采样文件\n ret=3,配置文件被修改\n ret=4, 采集时间不够，缺少有效数据')
+            if ret_int==1:
+                return 'ret=1, 计算错误，需重新采集数据计算'
+            elif ret_int==2:
+                return 'ret=2,打开采集数据文件错误，须检查采样文件'
+            elif ret_int==3:
+                return "ret=3,配置文件被修改"
+            elif ret_int==4:
+                return 'ret=4, 采集时间不够，缺少有效数据'
+            elif ret_int==5:
+                return 'ret=5, 读写文件失败'
+
+    def jnt_tau_to_ee_tau(self, q: list, joint_torque: list):
+        '''关节力矩映射到末端力矩
+        :param q: list(7,), 当前关节角度（单位：度）
+        :param joint_torque: list(7,), 各关节力矩（单位：N·m）
+        :return:
+            成功：末端力矩 list(6,), [Fx, Fy, Fz, Tx, Ty, Tz]（单位：N / N·m）
+            失败：False
+        '''
+        if len(q) != 7:
+            raise ValueError("q must be (7,)")
+        if len(joint_torque) != 7:
+            raise ValueError("joint_torque must be (7,)")
+
+        Serial = ctypes.c_int32(self.robot_tag)
+        q_arr = (ctypes.c_double * 7)(*q)
+        tau_arr = (ctypes.c_double * 7)(*joint_torque)
+        ee_tau_arr = (ctypes.c_double * 6)(0, 0, 0, 0, 0, 0)
+
+        if not hasattr(self.kine, 'FX_Robot_JntTau2EETau'):
+            logger.error("FX_Robot_JntTau2EETau not found in libKine, please update libKine.dll/.so")
+            return False
+        success = self.kine.FX_Robot_JntTau2EETau(Serial, q_arr, tau_arr, ee_tau_arr)
+        if not success:
+            logger.error("JntTau to EETau Error")
+            return False
+        else:
+            ee_tau = [ee_tau_arr[i] for i in range(6)]
+            logger.info(f"JntTau to EETau Success, EE_Torque:{ee_tau}")
+            return ee_tau
+
+    def cal_ee_linear_vel(self, joints: list, angvel: list):
+        '''计算末端线速度
+        :param joints: list(7,), 当前关节角度（单位：degree）
+        :param angvel: list(7,), 各关节角速度（单位：degrees/second）
+        :return:
+            末端线速度大小（millimeters/second）；计算失败时返回 -1
+        说明：末端点为 TCP（包含通过 set_tool 设置的工具），返回值为线速度矢量的模长，
+              与 set_user_frame 设置的用户坐标系无关。
+        '''
+        if len(joints) != 7:
+            raise ValueError("joints must be (7,)")
+        if len(angvel) != 7:
+            raise ValueError("angvel must be (7,)")
+
+        Serial = ctypes.c_int32(self.robot_tag)
+        joints_arr = (ctypes.c_double * 7)(*joints)
+        angvel_arr = (ctypes.c_double * 7)(*angvel)
+
+        if not hasattr(self.kine, 'FX_Robot_CalEELinerVel'):
+            logger.error("FX_Robot_CalEELinerVel not found in libKine, please update libKine.dll/.so")
+            return None
+        ee_vel = self.kine.FX_Robot_CalEELinerVel(Serial, joints_arr, angvel_arr)
+        logger.info(f"CalEE Linear Velocity: {ee_vel}")
+        return ee_vel
 
 def convert_to_8x8_matrix(flat_list):
     if len(flat_list) != 64:
@@ -1106,7 +1576,7 @@ def convert_to_8x8_matrix(flat_list):
 
     return matrix_8x8
 
-FX_INT32L = c_long
+FX_INT32L = c_int32
 FX_DOUBLE = c_double
 FX_BOOL = c_bool
 
@@ -1160,6 +1630,56 @@ class Matrix8(Structure):
 
     def __str__(self):
         return str(self.to_list())
+
+class ArmsSynchronousPlanningParams(Structure):
+    """双臂同步直线规划参数，对应 kinematicsSDK/FXKineCommon.h 中的同名结构体（默认对齐）
+
+    可直接按字段名构造，例如：
+        aspp = ArmsSynchronousPlanningParams(
+            Arm0_Start_XYZABC=[...], Arm0_End_XYZABC=[...], Arm0_Ref_Joints=[...],
+            Arm0_ZSP_Type=0,
+            Arm1_Start_XYZABC=[...], Arm1_End_XYZABC=[...], Arm1_Ref_Joints=[...],
+            Arm1_ZSP_Type=0,
+            Freq=50, Vel=50.0, Acc=100.0, World_Co_Flag=False)
+    未指定的字段默认清零。
+    """
+    _fields_ = [
+        ("Skye_Body_Start_PRR", FX_DOUBLE * 3),   # 机体俯仰、横滚及高度（度、度、毫米）
+        # //////////Arm0（左臂 A 臂）
+        ("Arm0_Start_XYZABC", FX_DOUBLE * 6),     # 起始点笛卡尔位姿（mm、度）
+        ("Arm0_End_XYZABC", FX_DOUBLE * 6),       # 结束点笛卡尔位姿
+        ("Arm0_Ref_Joints", FX_DOUBLE * 7),       # 逆解参考构型（单位：度）
+        ("Arm0_ZSP_Type", FX_INT32L),             # 逆解零空间约束类型
+        ("Arm0_ZSP_Para", FX_DOUBLE * 6),         # 逆解零空间参数
+        # //////////Arm1（右臂 B 臂）
+        ("Arm1_Start_XYZABC", FX_DOUBLE * 6),
+        ("Arm1_End_XYZABC", FX_DOUBLE * 6),
+        ("Arm1_Ref_Joints", FX_DOUBLE * 7),
+        ("Arm1_ZSP_Type", FX_INT32L),
+        ("Arm1_ZSP_Para", FX_DOUBLE * 6),
+        # //////////Common
+        ("Freq", FX_INT32L),                      # 规划频率（Hz）
+        ("Vel", FX_DOUBLE),                       # 规划速度（mm/s）
+        ("Acc", FX_DOUBLE),                       # 规划加速度（mm/s^2）
+        ("Sync_Type", FX_INT32L),                 # 协同类型，暂不需要设置
+        ("World_Co_Flag", FX_BOOL),               # False: 各臂基坐标系; True: 机体坐标系
+    ]
+
+    def __init__(self, **kwargs):
+        super().__init__()
+        ctypes.memset(ctypes.byref(self), 0, ctypes.sizeof(self))
+        field_types = dict(self._fields_)
+        for key, value in kwargs.items():
+            if key not in field_types:
+                raise ValueError(f'unknown field for ArmsSynchronousPlanningParams: {key}')
+            field_type = field_types[key]
+            if isinstance(field_type, type) and issubclass(field_type, ctypes.Array):
+                if len(value) != field_type._length_:
+                    raise ValueError(f'{key} requires exactly {field_type._length_} values')
+                setattr(self, key, field_type(*value))
+            else:
+                setattr(self, key, value)
+
 
 class FX_InvKineSolvePara(ctypes.Structure):
     _fields_ = [

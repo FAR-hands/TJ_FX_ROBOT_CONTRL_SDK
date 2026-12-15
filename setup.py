@@ -1,13 +1,26 @@
 """
 Custom build that compiles libMarvinSDK.so and libKine.so,
-then places them inside SDK_PYTHON (the marvin_sdk package)
+then places them inside SDK_PYTHON (the marvin_robot package)
 so setuptools picks them up as package-data.
+
+Since 2026-12 the package is Tianji's contrlSDK100343. It is for controller
+firmware 1003_43 and newer, and older firmware is not supported (see
+SDK100343.md). Sources:
+  contrlSDK100343/  -> libMarvinSDK.so
+  kinematicsSDK/    -> libKine.so
+  SDK_PYTHON/       -> fx_robot.py, fx_kine.py
+These are upstream cynthia-you/TJ_FX_ROBOT_CONTRL_SDK master aedc255. The
+libraries are compiled with upstream's makefile flags and link order, which
+reproduces the hardware-tested dex5 build byte for byte. The old contrlSDK/ is
+kept in the tree for reference only and is not built.
 """
 
 import os
+import re
 import subprocess
 import glob
 import shutil
+import sys
 from setuptools import setup
 from setuptools.command.build_py import build_py
 
@@ -17,49 +30,41 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 PKG_DIR = os.path.join(ROOT, "SDK_PYTHON")
 LIB_DIR = os.path.join(ROOT, "lib")
 
-import sys
-import platform
+CXX = os.environ.get("CXX", "g++")
+# Upstream makefiles: contrlSDK100343/makefile and kinematicsSDK/makefile.
+CXXFLAGS = ["-Wall", "-O2", "-fPIC", "-shared"]
+LIBS = ["-lpthread", "-lrt"]
 
-IS_MACOS = sys.platform == "darwin"
-
-CXX = os.environ.get("CXX", "clang++" if IS_MACOS else "g++")
-CXXFLAGS = ["-Wall", "-w", "-O2", "-fPIC", "-shared", "-std=c++17"]
-
-CONTRL_SRCS = None  # will glob at build time
-
-if IS_MACOS:
-    LIBS = ["-lpthread"]
-    CMPL_FLAG = "-DCMPL_MAC"
-    EXTRA_FLAGS = ["-DUSE_SINGLE_SOCK"]
-    LIB_EXT = ".dylib"
-else:
-    LIBS = ["-lpthread", "-lrt"]
-    CMPL_FLAG = "-DCMPL_LIN"
-    EXTRA_FLAGS = []
-    LIB_EXT = ".so"
-
-SYMLINK_DIRS = ("SDK_PYTHON", "DEMO_C++", "DEMO_PYTHON", "contrlSDK", "kinematicsSDK")
+SYMLINK_DIRS = ("DEMO_C++", "DEMO_PYTHON", "contrlSDK100343", "kinematicsSDK")
 
 
-def compile_lib(name, src_dir, sources, extra_flags=None):
-    """Compile a shared library into lib/ and copy into SDK_PYTHON/."""
+def makefile_glob_order(names):
+    """Order sources like a ``*.cpp`` shell glob in an en_US locale.
+
+    That is the order upstream's makefiles link them in, and the linked
+    library's bytes depend on it.
+    """
+    return sorted(names, key=lambda n: (re.sub(r"[^0-9a-z]", "", n.lower()), n))
+
+
+def compile_lib(name, src_dir, extra_flags=None):
+    """Compile one shared library into lib/ and copy it into SDK_PYTHON/."""
+    src_path = os.path.join(ROOT, src_dir)
+    sources = makefile_glob_order(
+        os.path.basename(p) for p in glob.glob(os.path.join(src_path, "*.cpp"))
+    )
+    if not sources:
+        raise FileNotFoundError(
+            f"no C++ sources in {src_path}\n"
+            f"  ROOT={ROOT}\n"
+            f"  cwd={os.getcwd()}\n"
+            f"  contents={os.listdir(ROOT)}"
+        )
     os.makedirs(LIB_DIR, exist_ok=True)
     out = os.path.join(LIB_DIR, name)
-    srcs = [os.path.join(ROOT, src_dir, s) for s in sources]
-
-    # Verify sources exist
-    for s in srcs:
-        if not os.path.isfile(s):
-            raise FileNotFoundError(
-                f"C++ source not found: {s}\n"
-                f"  ROOT={ROOT}\n"
-                f"  cwd={os.getcwd()}\n"
-                f"  contents={os.listdir(ROOT)}"
-            )
-
-    cmd = [CXX] + CXXFLAGS + (extra_flags or []) + srcs + ["-o", out] + LIBS
-    print(f"  compiling {name} ...")
-    subprocess.check_call(cmd)
+    cmd = [CXX] + sources + CXXFLAGS + ["-o", out] + LIBS + (extra_flags or [])
+    print(f"  compiling {name} from {src_dir}/ ...")
+    subprocess.check_call(cmd, cwd=src_path)
 
     # Copy .so into the package dir so setuptools includes it
     dest = os.path.join(PKG_DIR, name)
@@ -74,7 +79,7 @@ def refresh_symlinks():
         dest_dir = os.path.join(ROOT, dest)
         if not os.path.isdir(dest_dir):
             continue
-        for lib in ("libMarvinSDK" + LIB_EXT, "libKine" + LIB_EXT):
+        for lib in ("libMarvinSDK.so", "libKine.so"):
             link = os.path.join(dest_dir, lib)
             target = os.path.join(LIB_DIR, lib)
             if os.path.lexists(link):
@@ -90,20 +95,16 @@ class BuildAndCopy(build_py):
     """Compile the C++ shared libs before collecting Python packages."""
 
     def run(self):
-        contrl_srcs = [
-            os.path.basename(p)
-            for p in glob.glob(os.path.join(ROOT, "contrlSDK", "*.cpp"))
-        ]
-        compile_lib(
-            "libMarvinSDK" + LIB_EXT, "contrlSDK", contrl_srcs,
-            extra_flags=[CMPL_FLAG] + EXTRA_FLAGS,
-        )
-        kine_srcs = [
-            os.path.basename(p)
-            for p in glob.glob(os.path.join(ROOT, "kinematicsSDK", "*.cpp"))
-        ]
-        compile_lib("libKine" + LIB_EXT, "kinematicsSDK", kine_srcs)
-        refresh_symlinks()
+        if sys.platform.startswith("linux"):
+            compile_lib("libMarvinSDK.so", "contrlSDK100343", extra_flags=["-DCMPL_LIN"])
+            compile_lib("libKine.so", "kinematicsSDK")
+            refresh_symlinks()
+        else:
+            # Upstream's contrlSDK100343 has no macOS port (no CMPL_MAC), and its
+            # fx_robot.py / fx_kine.py load .so (Linux) or .dll (Windows) only.
+            print(f"  WARNING: not building the Marvin SDK on {sys.platform}; "
+                  "the package installs without libraries and Marvin_Robot() "
+                  "will fail. Build on Linux.")
         super().run()
 
 
