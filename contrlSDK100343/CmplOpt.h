@@ -1,6 +1,11 @@
 #ifndef FX_CMPLOPT_H_
 #define FX_CMPLOPT_H_
 
+// macOS reuses the POSIX (CMPL_LIN) code paths
+#if defined(CMPL_MAC) && !defined(CMPL_LIN)
+#define CMPL_LIN
+#endif
+
 #ifdef _WIN32
     #include <winsock2.h>
     #include <windows.h>

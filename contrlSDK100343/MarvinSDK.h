@@ -5,7 +5,7 @@
 #include "FxRtCSDef.h"
 #ifdef _WIN32
 #define FX_DLL_EXPORT __declspec(dllexport)
-#elif defined(__linux__)
+#elif defined(__linux__) || defined(__APPLE__)
 #define FX_DLL_EXPORT __attribute__((visibility("default")))
 #endif
 
