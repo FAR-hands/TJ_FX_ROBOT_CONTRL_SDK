@@ -301,6 +301,26 @@ void CALLBACK CallBackFunc2(UINT uTimerID, UINT uMsg, DWORD_PTR dwUser, DWORD_PT
 }
 #endif
 #ifdef CMPL_LIN
+#ifdef __APPLE__
+// macOS has no clock_nanosleep(); emulate an absolute CLOCK_MONOTONIC sleep.
+static int fx_sleep_until(const struct timespec *t)
+{
+	struct timespec now, rel;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	rel.tv_sec = t->tv_sec - now.tv_sec;
+	rel.tv_nsec = t->tv_nsec - now.tv_nsec;
+	if (rel.tv_nsec < 0)
+	{
+		rel.tv_nsec += 1000000000L;
+		rel.tv_sec--;
+	}
+	if (rel.tv_sec < 0)
+	{
+		return 0;
+	}
+	return nanosleep(&rel, NULL);
+}
+#endif
 void *RobotTimerThreadFunc(void *arg)
 {
 	CRobot *robot = static_cast<CRobot *>(arg);
@@ -308,12 +328,14 @@ void *RobotTimerThreadFunc(void *arg)
 	{
 		return NULL;
 	}
+#ifndef __APPLE__
 	struct sched_param sp;
 	memset(&sp, 0, sizeof(sp));
 	sp.sched_priority = 80;  
 	if (sched_setscheduler(0, SCHED_FIFO, &sp) != 0)
 	{
 	}
+#endif
 	struct timespec next;
 	clock_gettime(CLOCK_MONOTONIC, &next);
 	const long PERIOD_NS = 1000000;   // 1ms
@@ -327,7 +349,11 @@ void *RobotTimerThreadFunc(void *arg)
 			next.tv_sec++;
 		}
 		struct timespec remain = next;
+#ifdef __APPLE__
+		while (fx_sleep_until(&remain) == -1
+#else
 		while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &remain, NULL) == -1
+#endif
 			&& errno == EINTR)
 		{
 			remain = next;
@@ -592,7 +618,7 @@ bool CRobot::OnLinkTo(FX_UCHAR ip1, FX_UCHAR ip2, FX_UCHAR ip3, FX_UCHAR ip4)
 		return false;
 	}
 #endif
-	if (bind(m_InsRobot->_local_sock, (struct sockaddr *)&m_InsRobot->_local, sizeof(m_InsRobot->_local)) != 0)
+	if (::bind(m_InsRobot->_local_sock, (struct sockaddr *)&m_InsRobot->_local, sizeof(m_InsRobot->_local)) != 0)
 	{
 		if (m_InsRobot->m_LocalLogTag == true)
 			printf("port bind failure, possibly occupied by another program\n");
@@ -1605,20 +1631,32 @@ void CRobot::DoSend()
 	if (m_SendTag == 100)
 	{
 		memcpy(m_SendBuf_, m_SendBuf, 1500);
+#ifdef USE_SINGLE_SOCK
+		sendto(_local_sock, (char *)m_SendBuf_, m_Slen, 0, (struct sockaddr *)&_to, sizeof(_to));
+#else
 		sendto(_tosock_, (char *)m_SendBuf_, m_Slen, 0, (struct sockaddr *)&_to, sizeof(_to));
+#endif
 		m_SendTag = 0;
 		m_Slen = 0;
 	}
 
 	if (m_ch_send_a_tag == true)
 	{
+#ifdef USE_SINGLE_SOCK
+		sendto(m_InsRobot->_local_sock, (char *)m_InsRobot->m_SendBuf1, sizeof(DDSS) + 2, 0, (struct sockaddr *)&m_InsRobot->_to, sizeof(m_InsRobot->_to));
+#else
 		sendto(m_InsRobot->_tosock_, (char *)m_InsRobot->m_SendBuf1, sizeof(DDSS) + 2, 0, (struct sockaddr *)&m_InsRobot->_to, sizeof(m_InsRobot->_to));
+#endif
 		m_ch_send_a_tag = false;
 	}
 
 	if (m_ch_send_b_tag == true)
 	{
+#ifdef USE_SINGLE_SOCK
+		sendto(m_InsRobot->_local_sock, (char *)m_InsRobot->m_SendBuf2, sizeof(DDSS) + 2, 0, (struct sockaddr *)&m_InsRobot->_to, sizeof(m_InsRobot->_to));
+#else
 		sendto(m_InsRobot->_tosock_, (char *)m_InsRobot->m_SendBuf2, sizeof(DDSS) + 2, 0, (struct sockaddr *)&m_InsRobot->_to, sizeof(m_InsRobot->_to));
+#endif
 		m_ch_send_b_tag = false;
 	}
 

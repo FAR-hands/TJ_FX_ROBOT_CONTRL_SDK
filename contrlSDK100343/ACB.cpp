@@ -5,7 +5,7 @@
 
 // On Linux/ARM, shared memory accesses need explicit memory ordering.
 // x86's TSO model makes plain loads/stores safe on Windows.
-#ifdef __linux__
+#if defined(__linux__) || defined(__APPLE__)
 #define CGACB_STORE(p, v) __atomic_store_n(p, v, __ATOMIC_SEQ_CST)
 #define CGACB_LOAD(p)     __atomic_load_n(p, __ATOMIC_SEQ_CST)
 #else
